@@ -1,0 +1,21 @@
+cd /data1/restore-scm
+export LC_ALL=C
+find . -name 'restore_*.tsv' -exec cat {} + \
+  | awk -F'\t' '$5=="PUT-OK" || $5=="EXISTS-skip" {print $1}' | sort -u > /tmp/done.txt
+wc -l < /tmp/done.txt
+
+awk -F'\t' 'FILENAME==ARGV[1] {d[$1]=1; next} $3=="DIRECT" && $4=="exact" && !($1 in d) {print $1}' \
+  /tmp/done.txt file_status_scm.tsv > /tmp/todo.txt
+wc -l < /tmp/todo.txt
+
+head -480000 /tmp/todo.txt > /tmp/next.txt
+awk -F'\t' 'FILENAME==ARGV[1] {s[$1]=1; next} ($1 in s)' /tmp/next.txt paths_scm.tsv > batch_40h.tsv
+wc -l < batch_40h.tsv
+awk -F'\t' '{s+=$3} END {printf "объём: %.1f TB\n", s/1e12}' batch_40h.tsv
+
+mkdir -p lists_40h
+awk -F'\t' '{ h=sprintf("%02d", (NR-1)%40+1); print > ("lists_40h/host_" h ".tsv") }' batch_40h.tsv
+ls lists_40h | wc -l
+wc -l lists_40h/host_*.tsv | tail -3
+
+    
