@@ -1,0 +1,26 @@
+# Кладёт на каждый хост его журнал: 1-й хост в inventory получает host_01.tsv, 2-й — host_02.tsv, ...
+# На хосте файл окажется в ~/restore/host_XX.tsv
+#
+# запуск: ansible-playbook -i hosts.ini put_lists.yml -e lists_dir=/data1/restore-scm/lists_40h
+- hosts: restorehosts
+  gather_facts: false
+  tasks:
+    - name: Номер файла по позиции хоста в списке
+      ansible.builtin.set_fact:
+        idx: "{{ '%02d' | format(groups['restorehosts'].index(inventory_hostname) + 1) }}"
+
+    - name: Каталог ~/restore
+      ansible.builtin.file: { path: "~/restore", state: directory, mode: "0755" }
+
+    - name: Скопировать журнал
+      ansible.builtin.copy:
+        src: "{{ lists_dir }}/host_{{ idx }}.tsv"
+        dest: "~/restore/host_{{ idx }}.tsv"
+        mode: "0644"
+
+    - name: Проверить
+      ansible.builtin.shell: "echo \"$(hostname): host_{{ idx }}.tsv, строк $(wc -l < ~/restore/host_{{ idx }}.tsv)\""
+      register: r
+      changed_when: false
+
+    - ansible.builtin.debug: { msg: "{{ r.stdout }}" }
