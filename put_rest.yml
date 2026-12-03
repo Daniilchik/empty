@@ -1,0 +1,50 @@
+# Шаг 2. Кладёт рядом с журналом всё для запуска. На хосте получится ~/restore/host_XX/:
+#   list.tsv (= журнал host_XX.tsv), present_all.tsv (= present_host_XX.tsv), restore_direct.sh, run_list.sh, su_ozone.sh
+# запуск: ansible-playbook -i hosts.ini put_rest.yml
+# переменные (в hosts.ini [restorehosts:vars] или через -e):
+#   lists_dir   — папка с host_XX.tsv и present_host_XX.tsv (на координаторе)
+#   scripts_dir — папка с restore_direct.sh и run_list.sh (на координаторе)
+#   su_ozone    — путь к su_ozone.sh (по умолчанию /tmp/su_ozone.sh)
+- hosts: restorehosts
+  gather_facts: false
+  vars:
+    su_ozone: /tmp/su_ozone.sh
+  tasks:
+    - ansible.builtin.set_fact:
+        idx: "{{ '%02d' | format(groups['restorehosts'].index(inventory_hostname) + 1) }}"
+
+    - name: Каталог ~/restore/host_XX
+      ansible.builtin.file: { path: "~/restore/host_{{ idx }}", state: directory, mode: "0755" }
+
+    - name: Журнал -> list.tsv (берётся уже лежащий на хосте ~/restore/host_XX.tsv)
+      ansible.builtin.copy:
+        src: "~/restore/host_{{ idx }}.tsv"
+        dest: "~/restore/host_{{ idx }}/list.tsv"
+        remote_src: true
+        mode: "0644"
+
+    - name: Свой present -> present_all.tsv
+      ansible.builtin.copy:
+        src: "{{ lists_dir }}/present_host_{{ idx }}.tsv"
+        dest: "~/restore/host_{{ idx }}/present_all.tsv"
+        mode: "0644"
+
+    - name: Скрипты
+      ansible.builtin.copy:
+        src: "{{ item.0 }}"
+        dest: "~/restore/host_{{ idx }}/{{ item.1 }}"
+        mode: "0755"
+      loop:
+        - ["{{ scripts_dir }}/restore_direct.sh", restore_direct.sh]
+        - ["{{ scripts_dir }}/run_list.sh", run_list.sh]
+        - ["{{ su_ozone }}", su_ozone.sh]
+      loop_control: { label: "{{ item.1 }}" }
+
+    - name: Проверить
+      ansible.builtin.shell: |
+        d=~/restore/host_{{ idx }}
+        for f in list.tsv present_all.tsv restore_direct.sh run_list.sh su_ozone.sh; do [ -s "$d/$f" ] || echo "НЕТ $f"; done
+        echo "$(hostname): host_{{ idx }} файлов $(wc -l < $d/list.tsv), частей $(wc -l < $d/present_all.tsv)"
+      register: r
+      changed_when: false
+    - ansible.builtin.debug: { msg: "{{ r.stdout_lines }}" }
