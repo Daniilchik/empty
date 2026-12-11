@@ -1,0 +1,44 @@
+diff --git a/ambari-server/src/main/java/org/apache/ambari/server/controller/AmbariServer.java b/ambari-server/src/main/java/org/apache/ambari/server/controller/AmbariServer.java
+index ba46e71..6a182ae 100644
+--- a/ambari-server/src/main/java/org/apache/ambari/server/controller/AmbariServer.java
++++ b/ambari-server/src/main/java/org/apache/ambari/server/controller/AmbariServer.java
+@@ -43,6 +43,7 @@ import org.apache.ambari.server.StaticallyInject;
+ import org.apache.ambari.server.actionmanager.ActionManager;
+ import org.apache.ambari.server.actionmanager.HostRoleCommandFactory;
+ import org.apache.ambari.server.agent.HeartBeatHandler;
++import org.apache.ambari.server.api.AmbariCsrfProtectionFilter;
+ import org.apache.ambari.server.api.AmbariErrorHandler;
+ import org.apache.ambari.server.api.AmbariPersistFilter;
+ import org.apache.ambari.server.api.ContentTypeOverrideFilter;
+@@ -456,11 +457,17 @@ public class AmbariServer {
+       serverForAgent.addConnector(agentOneWayConnector);
+       serverForAgent.addConnector(agentTwoWayConnector);
+ 
+-      ServletHolder sh = new ServletHolder(new ServletContainer(new ResourceConfig().packages(
++      ResourceConfig apiResourceConfig = new ResourceConfig().packages(
+               "org.apache.ambari.server.api.rest",
+               "org.apache.ambari.server.api.services",
+               "org.apache.ambari.eventdb.webservice",
+-              "org.apache.ambari.server.api").register(org.glassfish.jersey.jackson.JacksonFeature.class)));
++              "org.apache.ambari.server.api").register(org.glassfish.jersey.jackson.JacksonFeature.class);
++      if (configs.csrfProtectionEnabled()) {
++        // Jersey 2 takes request filters from the ResourceConfig only: a servlet init parameter (the Jersey 1 way)
++        // is ignored, and the filter has no @Provider for package scanning, so it was never applied.
++        apiResourceConfig.register(AmbariCsrfProtectionFilter.class);
++      }
++      ServletHolder sh = new ServletHolder(new ServletContainer(apiResourceConfig));
+       root.addServlet(sh, "/api/v1/*");
+       sh.setInitOrder(2);
+ 
+@@ -524,11 +531,6 @@ public class AmbariServer {
+           }
+       });
+ 
+-      if (configs.csrfProtectionEnabled()) {
+-        sh.setInitParameter("org.glassfish.jersey.server.ContainerRequestFilter",
+-            "org.apache.ambari.server.api.AmbariCsrfProtectionFilter");
+-      }
+-
+       /* Configure the API server to use the NIO connectors */
+       ServerConnector apiConnector = createSelectChannelConnectorForClient(server, clientAcceptors);
+ 
